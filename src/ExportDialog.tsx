@@ -59,10 +59,9 @@ export function ExportDialog({ project, images, time, onClose }: Props) {
 
   return <dialog className="export-dialog" ref={dialog} onCancel={event => { event.preventDefault(); controller.current?.abort(); onClose(); }}>
     <div className="dialog-heading">
-      <div><span className="eyebrow">THE FINISHING TOUCH</span><h2>Ready for the spotlight.</h2></div>
+      <h2>Export</h2>
       <button className="icon-button" onClick={() => { controller.current?.abort(); onClose(); }} aria-label="Close export"><X size={20} /></button>
     </div>
-    <p className="dialog-description">Your design, in motion. Take it wherever your work lives.</p>
     {result ? <div className="export-result">
       <div className="success-label"><Check size={16} /> Your export is ready</div>
       {result.format === 'video' ? <video src={result.url} controls autoPlay muted loop playsInline aria-label="Exported looping video" /> : <img src={result.url} alt="Exported composition" />}
@@ -93,6 +92,5 @@ export function ExportDialog({ project, images, time, onClose }: Props) {
         <button className="text-button full-width" onClick={() => controller.current?.abort()}>Cancel export</button>
       </div> : <button className="primary-button full-width" onClick={start} disabled={format === 'video' && supported !== true}><ArrowDownToLine size={16} /> {format === 'video' ? 'Export looping video' : 'Export current frame'}</button>}
     </>}
-    <div className="private-note">Made on your device. Your work stays yours.</div>
   </dialog>;
 }

@@ -25,7 +25,7 @@ test('upload, compose, persist and export a frame-exact 1080p looping video', as
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Open editor', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Make your work move.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Editor', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pause animation', exact: true }).click();
   await page.getByRole('button', { name: 'Restart animation' }).click();
 
@@ -152,7 +152,7 @@ test('upload, compose, persist and export a frame-exact 1080p looping video', as
 test('freeform editing, layer ordering, scene preservation and PNG export', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New composition', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'A blank canvas. Endless possibilities.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Add a layer', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add layer', exact: true }).click();
   await page.getByRole('button', { name: 'Shape', exact: true }).click();
   await page.getByRole('button', { name: 'Add layer', exact: true }).click();
@@ -212,7 +212,7 @@ test('thumbnail-led discovery filters, searches and opens an editable scene', as
   await page.getByLabel('Search library', { exact: true }).fill('pocket');
   await expect(page.locator('.browse-card')).toHaveCount(1);
   await page.getByLabel('Search library', { exact: true }).fill('no such scene');
-  await expect(page.getByRole('heading', { name: 'No matches just yet.', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No results', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await expect(page.locator('.browse-card')).toHaveCount(6);
   await page.getByLabel('Sort library').selectOption('name');
@@ -221,6 +221,6 @@ test('thumbnail-led discovery filters, searches and opens an editable scene', as
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: testInfo.outputPath('scene-library.png'), fullPage: true });
   await page.getByRole('button', { name: 'Use Floating interface scene', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Make your work move.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Editor', exact: true })).toBeVisible();
   await expect(page.getByLabel('Layer name')).toHaveValue('Product interface');
 });
