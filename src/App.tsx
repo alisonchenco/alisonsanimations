@@ -6,13 +6,14 @@ import {
   Shapes, SlidersHorizontal, Sparkles, Trash2, Type, Undo2, Upload, X,
 } from 'lucide-react';
 import { CanvasPreview } from './CanvasPreview';
+import { AssetLibrary, type PortfolioAsset } from './AssetLibrary';
 import { BrowseLibrary } from './BrowseLibrary';
 import { ExportDialog } from './ExportDialog';
 import { blankProject, makeLayer, motions, projectFromScene, scenes, type Layer, type Motion, type Project, type Ratio } from './model';
 import { decodeImage, loadImages, loadProjects, saveAsset, saveProjects } from './storage';
 import type { ImageCache } from './renderer';
 
-type Tab = 'scenes' | 'projects';
+type Tab = 'scenes' | 'projects' | 'assets';
 const emptyImages: ImageCache = new Map();
 const sceneProjects = scenes.map(scene => ({ ...projectFromScene(scene), id: scene.id }));
 const backgrounds = ['#e2e5d5', '#dedcf0', '#f0dccd', '#dce7e8', '#eee9e2', '#243b31'];
@@ -167,31 +168,56 @@ export function App() {
     fileInput.current?.click();
   }
 
+  async function placeImage(blob: Blob, name: string, targetId: string | null) {
+    const targetProject = projectRef.current;
+    if (!targetProject) throw new Error('Open a composition before adding an image.');
+    const image = await decodeImage(blob);
+    if (image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error('This image is too large. Use an image with fewer than 40 million pixels.');
+    const id = crypto.randomUUID();
+    await saveAsset(id, blob);
+    const current = projectRef.current;
+    if (!current || current.id !== targetProject.id) throw new Error('The composition changed while loading. Select the image again.');
+    const old = current.layers.find(l => l.id === targetId);
+    if (!old && current.layers.length >= 40) throw new Error('A composition can contain up to 40 layers.');
+    images.current.set(id, image);
+    const canvasAspect = current.ratio === '16:9' ? 16 / 9 : current.ratio === '9:16' ? 9 / 16 : 1;
+    const aspect = image.naturalWidth / image.naturalHeight;
+    const width = Math.max(0.02, Math.min(0.72, 0.78 * aspect / canvasAspect));
+    const height = Math.max(0.02, Math.min(2, width * canvasAspect / aspect));
+    const next = makeLayer('image', { ...old, id: old?.id ?? crypto.randomUUID(), kind: 'image', name: name.slice(0, 50), assetId: id, ...(old ? {} : { width, height }) });
+    edit({ ...current, layers: old ? current.layers.map(l => l.id === old.id ? next : l) : [...current.layers, next] });
+    setSelected(next.id);
+    setImageVersion(v => v + 1);
+  }
+
   async function upload(file: File | undefined) {
     if (!file || !project) return;
     setUploading(true); setError(''); setShowAdd(false);
     try {
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPG, or WebP image.');
       if (file.size > 20 * 1024 * 1024) throw new Error('Images must be smaller than 20 MB.');
-      const image = await decodeImage(file);
-      if (image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error('This image is too large. Use an image with fewer than 40 million pixels.');
-      const id = crypto.randomUUID();
-      await saveAsset(id, file);
-      images.current.set(id, image);
-      const current = projectRef.current;
-      if (!current) return;
-      const old = current.layers.find(l => l.id === replaceId.current);
-      if (!old && current.layers.length >= 40) throw new Error('A composition can contain up to 40 layers.');
-      const canvasAspect = current.ratio === '16:9' ? 16 / 9 : current.ratio === '9:16' ? 9 / 16 : 1;
-      const aspect = image.naturalWidth / image.naturalHeight;
-      const width = Math.min(0.72, 0.78 * aspect / canvasAspect);
-      const height = Math.max(0.02, width * canvasAspect / aspect);
-      const next = makeLayer('image', { ...old, id: old?.id ?? crypto.randomUUID(), kind: 'image', name: file.name.replace(/\.[^.]+$/, '').slice(0, 50), assetId: id, ...(old ? {} : { width, height }) });
-      edit({ ...current, layers: old ? current.layers.map(l => l.id === old.id ? next : l) : [...current.layers, next] });
-      setSelected(next.id);
-      setImageVersion(v => v + 1);
+      await placeImage(file, file.name.replace(/\.[^.]+$/, ''), replaceId.current);
     } catch (error) { setError(errorMessage(error)); }
     finally { setUploading(false); replaceId.current = null; if (fileInput.current) fileInput.current.value = ''; }
+  }
+
+  async function usePortfolioAsset(asset: PortfolioAsset) {
+    const targetProjectId = projectRef.current?.id;
+    const targetId = layer?.kind === 'product' || layer?.kind === 'image' ? layer.id : null;
+    setUploading(true);
+    setError('');
+    try {
+      const response = await fetch(asset.src);
+      if (!response.ok) throw new Error(`Could not load "${asset.name}". HTTP ${response.status}.`);
+      const blob = await response.blob();
+      if (projectRef.current?.id !== targetProjectId) throw new Error('The composition changed while loading. Select the asset again.');
+      await placeImage(blob, asset.name, targetId);
+      setTab('scenes');
+      setView('editor');
+      setSearch('');
+      setPlaying(true);
+    } catch (error) { setError(errorMessage(error)); }
+    finally { setUploading(false); }
   }
 
   function undo() {
@@ -241,12 +267,12 @@ export function App() {
   return <div className="app-shell">
     <header className="topbar">
       <button className="brand" onClick={() => { setView('library'); setTab('scenes'); }} aria-label="Looplab home"><span className="brand-symbol"><Repeat2 size={23} strokeWidth={2.5} /></span>looplab</button>
-      <nav className="header-nav" aria-label="Workspace navigation"><button className={view === 'library' && tab === 'scenes' ? 'active' : ''} aria-label="Scene library" onClick={() => { setView('library'); setTab('scenes'); setSearch(''); }}>Discover</button><button className={view === 'library' && tab === 'projects' ? 'active' : ''} aria-label="My projects" onClick={() => { setView('library'); setTab('projects'); setSearch(''); }}>My projects</button></nav>
+      <nav className="header-nav" aria-label="Workspace navigation"><button className={view === 'library' && tab === 'scenes' ? 'active' : ''} aria-label="Scene library" onClick={() => { setView('library'); setTab('scenes'); setSearch(''); }}>Discover</button><button className={view === 'library' && tab === 'assets' ? 'active' : ''} onClick={() => { setView('library'); setTab('assets'); setSearch(''); }}>Assets</button><button className={view === 'library' && tab === 'projects' ? 'active' : ''} aria-label="My projects" onClick={() => { setView('library'); setTab('projects'); setSearch(''); }}>My projects</button></nav>
       {view === 'editor' ? <div className="project-heading"><span className="breadcrumb">Editor <span>/</span></span><input aria-label="Project name" value={project.name} maxLength={70} onChange={e => patchProject({ name: e.target.value })} /><ChevronDown size={13} /></div>
-        : <label className="header-search"><Search size={17} /><input aria-label="Search library" placeholder={tab === 'scenes' ? 'Search scenes…' : 'Search projects…'} value={search} onChange={e => setSearch(e.target.value)} />{search ? <button className="icon-button" aria-label="Clear search" onClick={() => setSearch('')}><X size={14} /></button> : <span>⌕</span>}</label>}
+        : <label className="header-search"><Search size={17} /><input aria-label="Search library" placeholder={tab === 'scenes' ? 'Search scenes…' : tab === 'assets' ? 'Search assets…' : 'Search projects…'} value={search} onChange={e => setSearch(e.target.value)} />{search ? <button className="icon-button" aria-label="Clear search" onClick={() => setSearch('')}><X size={14} /></button> : <span>⌕</span>}</label>}
       <div className="topbar-actions"><span className={`save-status ${saveState === 'Not saved' ? 'unsaved' : ''}`}>{saveState === 'Saving…' ? <LoaderCircle size={13} className="spin" /> : <Check size={13} />}{saveState}</span><button className="icon-button help-button" aria-label="Help and keyboard tips" onClick={() => setShowHelp(true)}><CircleHelp size={18} /></button>{view === 'editor' ? <button className="primary-button export-button" onClick={() => { setShowExport(true); setPlaying(false); }}><ArrowDownToLine size={16} /> Export <span>↗</span></button> : <button className="primary-button open-editor-button" onClick={() => setView('editor')}>Open editor <ArrowRight size={15} /></button>}</div>
     </header>
-    {view === 'library' ? <><BrowseLibrary tab={tab} projects={projects} active={active} search={search} onSearch={setSearch} category={category} onCategory={setCategory} images={images.current} imageVersion={imageVersion} onScene={scene => openProject(projectFromScene(scene), true)} onProject={p => openProject(p)} onBlank={() => openProject(blankProject(), true)} />{error && <div className="browse-error error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}</> : <div className="workspace">
+    {view === 'library' ? <>{error && <div className="browse-error error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={15} /></button></div>}{tab === 'assets' ? <AssetLibrary search={search} onSearch={setSearch} onUse={asset => void usePortfolioAsset(asset)} onBlank={() => openProject(blankProject(), true)} busy={uploading} /> : <BrowseLibrary tab={tab} projects={projects} active={active} search={search} onSearch={setSearch} category={category} onCategory={setCategory} images={images.current} imageVersion={imageVersion} onScene={scene => openProject(projectFromScene(scene), true)} onProject={p => openProject(p)} onBlank={() => openProject(blankProject(), true)} />}</> : <div className="workspace">
       <aside className="library-panel">
         <div className="library-heading"><h2>{tab === 'scenes' ? 'Scene library' : 'Your projects'}</h2></div>
         <label className="search-field"><Search size={15} /><input aria-label={tab === 'scenes' ? 'Search scenes' : 'Search projects'} placeholder={tab === 'scenes' ? 'Search scenes…' : 'Search projects…'} value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -292,6 +318,7 @@ export function App() {
           <div className="section-heading"><h3><Layers3 size={13} /> Layers <span>{project.layers.length}</span></h3><div className="add-layer-wrap"><button className="icon-button" aria-label="Add layer" onClick={() => setShowAdd(!showAdd)}><Plus size={17} /></button>{showAdd && <div className="add-menu"><button onClick={() => chooseUpload()}><ImagePlus size={15} /> Upload image</button><button onClick={() => addLayer('product')}><LayoutGrid size={15} /> Sample interface</button><button onClick={() => addLayer('text')}><Type size={15} /> Text</button><button onClick={() => addLayer('shape')}><Shapes size={15} /> Shape</button></div>}</div></div>
           <div className="layer-list">{[...project.layers].reverse().map(l => <div className={`layer-item ${selected === l.id ? 'selected' : ''}`} key={l.id}><button className="layer-select" onClick={() => setSelected(l.id)}>{l.kind === 'shape' ? <span className="shape-swatch" style={{ background: l.color }} /> : l.kind === 'text' ? <Type size={15} /> : <ImagePlus size={15} />}<span>{l.name}</span></button><button className="icon-button" aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => edit({ ...project, layers: project.layers.map(item => item.id === l.id ? { ...item, visible: !item.visible } : item) })}>{l.visible ? <Eye size={13} /> : <EyeOff size={13} />}</button></div>)}</div>
           <button className="upload-button" onClick={() => chooseUpload(layer?.kind === 'product' || layer?.kind === 'image' ? layer.id : null)} disabled={uploading}>{uploading ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{layer?.kind === 'product' || layer?.kind === 'image' ? 'Replace with your screenshot' : 'Upload your screenshot'}<span>↗</span></button>
+          <button className="choose-asset-button" disabled={uploading} onClick={() => { setTab('assets'); setView('library'); setSearch(''); }}><ImagePlus size={14} /> Choose portfolio asset</button>
           <p className="upload-hint">PNG, JPG, WebP · up to 20 MB</p>
         </section>
         {layer ? <>
@@ -323,7 +350,7 @@ export function App() {
     </div>}
     <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Upload product screenshot" onChange={e => void upload(e.target.files?.[0])} />
     {showExport && <ExportDialog project={project} images={images.current} time={time} onClose={() => setShowExport(false)} />}
-    {showHelp && <dialog ref={helpDialog} className="help-dialog" onCancel={() => setShowHelp(false)}><div className="dialog-heading"><h2>How to use Looplab</h2><button className="icon-button" aria-label="Close help" onClick={() => setShowHelp(false)}><X size={20} /></button></div><ol><li>Choose a scene or a blank composition. Previous compositions are saved in Projects.</li><li>Upload a screenshot, or add text and shapes with the + button.</li><li>Select a layer, then drag or use arrow keys to position it. Hold Shift for larger steps. Adjust appearance and motion in Properties.</li><li>Preview your loop and export a WebM video or PNG frame.</li></ol><div className="help-callout"><strong>Local storage</strong><p>Projects and images are saved in this browser. Clearing site data removes them; private browsing may not keep them. Downloads are portable exports, not editable project backups.</p></div><p>Video export requires WebCodecs VP9 support in current Chrome or Edge. MP4, audio, and custom keyframes are not supported.</p><button className="primary-button" onClick={() => setShowHelp(false)}>Done</button></dialog>}
+    {showHelp && <dialog ref={helpDialog} className="help-dialog" onCancel={() => setShowHelp(false)}><div className="dialog-heading"><h2>How to use Looplab</h2><button className="icon-button" aria-label="Close help" onClick={() => setShowHelp(false)}><X size={20} /></button></div><ol><li>Choose a scene or a blank composition. Previous compositions are saved in Projects.</li><li>Choose a portfolio asset or upload a screenshot. Add text and shapes with +.</li><li>Select a layer, then drag or use arrow keys to position it. Hold Shift for larger steps. Adjust appearance and motion in Properties.</li><li>Preview your loop and export a WebM video or PNG frame.</li></ol><div className="help-callout"><strong>Local storage</strong><p>Projects and images are saved in this browser. Clearing site data removes them; private browsing may not keep them. Downloads are portable exports, not editable project backups.</p></div><p>Video export requires WebCodecs VP9 support in current Chrome or Edge. MP4, audio, and custom keyframes are not supported.</p><button className="primary-button" onClick={() => setShowHelp(false)}>Done</button></dialog>}
     {confirmDelete && <dialog ref={deleteDialog} className="confirm-dialog" onCancel={() => setConfirmDelete(false)}><h2>Delete “{project.name}”?</h2><p>This removes the saved composition from this browser. It cannot be undone. Your downloaded videos are not affected.</p><div className="confirm-actions"><button className="secondary-button" onClick={() => setConfirmDelete(false)}>Keep project</button><button className="danger-button" onClick={() => { const remaining = projects.filter(p => p.id !== project.id); setProjects(remaining); openProject(remaining[0]); setConfirmDelete(false); }}>Delete project</button></div></dialog>}
   </div>;
 }

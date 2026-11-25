@@ -24,6 +24,21 @@ Open the localhost URL printed by Vite. For a production bundle, run `npm run bu
 - Landscape, square, and portrait canvases, playback, scrubbing, and adjustable loop duration.
 - Frame-exact VP9 WebM video export at 720p, 1080p, or 2160p, 30 or 60 fps, and one to three baked-in repetitions. A lossless PNG export captures the current frame.
 - Auto-saved projects in localStorage and image blobs in IndexedDB. Starting another scene preserves your previous project.
+- An Assets view containing all 123 portfolio images from `alisonchenco/portfolio`, with project filters, search, optimized lazy-loaded thumbnails, and original downloads. Select an asset to replace the selected image/interface or add an image layer, then animate it with the same controls.
+
+## Portfolio assets
+
+The imported image snapshot is recorded in `src/portfolio-assets.json` with the source repository, commit, and paths. Original image files are preserved under `public/portfolio/originals/`; this includes duplicate source paths. Thumbnails are generated locally. No portfolio requests happen at runtime.
+
+GIFs are imported as **static first frames** for composing new animations; their original animated files remain downloadable. One source named `work/design/google.png` is actually HEIC, so an additional browser-compatible PNG is generated. Images over 40 megapixels use an editing copy bounded to 6144 pixels per side; native-resolution originals remain downloadable. Font SVG atlases and resume PDFs are not image assets and are excluded.
+
+To refresh the snapshot:
+
+```sh
+npm run import:portfolio
+```
+
+The importer validates each original against its GitHub blob hash, reuses matching local files, and writes a manifest only after every image is prepared. The current snapshot's HEIC conversion requires macOS `sips`; using the app itself does not. Originals total about 119 MiB, so the repository and production bundle include those files; thumbnails keep browsing lightweight.
 
 ## Rendering and export
 
@@ -49,4 +64,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The end-to-end suite requires `ffmpeg` and `ffprobe` on PATH. It uploads an original screenshot, edits and drags layers, reloads persisted images, exports and downloads a real 1080p video, probes VP9/dimensions/frame count/duration, and compares decoded frames at the loop seam. It also covers freeform composition, PNG export, unsupported video encoding, and mobile layout.
+The end-to-end suite requires `ffmpeg` and `ffprobe` on PATH. It uploads an original screenshot, edits and drags layers, reloads persisted images, exports and downloads a real 1080p video, probes VP9/dimensions/frame count/duration, and compares decoded frames at the loop seam. It also covers portfolio asset decoding and animation, freeform composition, PNG export, unsupported video encoding, and mobile layout.

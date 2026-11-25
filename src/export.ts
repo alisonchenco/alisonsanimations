@@ -1,4 +1,3 @@
-import { BufferTarget, CanvasSource, Output, Quality, WebMOutputFormat } from 'mediabunny';
 import { dimensions, type Project } from './model';
 import { renderProject, type ImageCache } from './renderer';
 
@@ -27,6 +26,7 @@ export async function exportVideo(project: Project, images: ImageCache, settings
   if (!await checkVideoSupport(project, settings)) {
     throw new Error('VP9 video export is not supported at these settings. Try a lower resolution or use current Chrome or Edge.');
   }
+  const { BufferTarget, CanvasSource, Output, Quality, WebMOutputFormat } = await import('mediabunny');
   const config = encoderConfig(project, settings);
   const canvas = document.createElement('canvas');
   canvas.width = config.width;
