@@ -6,6 +6,7 @@ test('all portfolio assets decode and an imported screenshot can be animated and
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Assets', exact: true }).click();
+  await page.getByLabel('Asset source').selectOption(manifest.repository);
   await expect(page.getByRole('heading', { name: 'Portfolio assets', exact: true })).toBeVisible();
   await expect(page.locator('.asset-card')).toHaveCount(manifest.assets.length);
   await page.locator('.asset-artwork img').evaluateAll(async elements => {
@@ -60,17 +61,20 @@ test('all portfolio assets decode and an imported screenshot can be animated and
 test('GIF stills, HEIC conversion and asset failures are explicit', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Assets', exact: true }).click();
+  await page.getByLabel('Asset source').selectOption(manifest.repository);
   await page.getByLabel('Search library', { exact: true }).fill('saving.gif');
   await expect(page.locator('.asset-card')).toHaveCount(1);
   await expect(page.getByText('GIF · still frame', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Use Saving asset from Facebook', exact: true }).click();
   await expect(page.getByLabel('Layer name')).toHaveValue('Saving');
   await page.getByRole('button', { name: 'Choose portfolio asset', exact: true }).click();
+  await page.getByLabel('Asset source').selectOption(manifest.repository);
   await page.getByLabel('Search library', { exact: true }).fill('work/design/google.png');
   await expect(page.getByText('HEIC → PNG', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Use Google asset from Design', exact: true }).click();
   await expect(page.getByLabel('Layer name')).toHaveValue('Google');
   await page.getByRole('button', { name: 'Choose portfolio asset', exact: true }).click();
+  await page.getByLabel('Asset source').selectOption(manifest.repository);
   await page.getByLabel('Search library', { exact: true }).fill('redesign1');
   const asset = manifest.assets.find(asset => asset.sourcePath === 'work/facebook/redesign1.png')!;
   await page.route(`**${asset.src}`, route => route.fulfill({ status: 404, body: 'Missing image' }));
@@ -82,6 +86,7 @@ test('portfolio assets remain usable on mobile without overflow', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Assets', exact: true }).click();
+  await page.getByLabel('Asset source').selectOption(manifest.repository);
   await expect(page.getByRole('heading', { name: 'Portfolio assets', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByLabel('Search assets on mobile').fill('redesign1');

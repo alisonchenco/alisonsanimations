@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "import:portfolio": "node scripts/import-portfolio.mjs"
+    "import:portfolio": "node scripts/import-portfolio.mjs",
+    "import:local": "node scripts/import-portfolio.mjs --local"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.0",
